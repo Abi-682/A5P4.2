@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Problem 4.1: Bayesian Sensor Reasoning.
+"""Problem 4.2: Bayesian Sensor Reasoning.
 
-This module provides reusable functions for each sub-problem in the prompt:
-1) P(D=1 | C=0) for a single adjacent square
-2) P(D=1 | C=1) for a single adjacent square
-3) Repeat parts 1 and 2 for an improved sensor
-4) Multi-square case: P(D1=1 | C=0)
+This module follows the uploaded worked solution and provides:
+1) Part 1: P(D=1 | C=0) with base sensor
+2) Part 2: P(D=1 | C=1) with base sensor
+3) Part 3: Repeat with improved sensor
+4) Part 4: Two-adjacent-square case P(D1=1 | C=0)
+
+It returns both exact floating-point values and rounded values used in the writeup.
 """
 
 from __future__ import annotations
@@ -24,6 +26,12 @@ class SensorModel:
 PRIOR_DAMAGE = 0.15
 BASE_SENSOR = SensorModel(true_positive=0.85, false_positive=0.08)
 NEW_SENSOR = SensorModel(true_positive=0.95, false_positive=0.02)
+
+
+def _round4(value: float) -> float:
+    """Round to 4 decimals to match the written deliverable format."""
+
+    return round(value, 4)
 
 
 def posterior_damage_given_creak_observation(
@@ -55,6 +63,48 @@ def posterior_damage_given_creak_observation(
     p_not_c_given_not_d = 1.0 - sensor.false_positive
     evidence = p_not_c_given_d * p_d + p_not_c_given_not_d * p_not_d
     return (p_not_c_given_d * p_d) / evidence
+
+
+def single_square_terms(
+    prior_damage: float,
+    sensor: SensorModel,
+    creaking_observed: bool,
+) -> dict[str, float]:
+    """Return prior, likelihood, evidence, and posterior terms for one-square Bayes."""
+
+    p_d = prior_damage
+    p_not_d = 1.0 - p_d
+
+    if creaking_observed:
+        p_c_given_d = sensor.true_positive
+        p_c_given_not_d = sensor.false_positive
+        evidence = p_c_given_d * p_d + p_c_given_not_d * p_not_d
+        numerator = p_c_given_d * p_d
+        posterior = numerator / evidence
+        return {
+            "prior_damage": p_d,
+            "likelihood_given_damage": p_c_given_d,
+            "likelihood_given_no_damage": p_c_given_not_d,
+            "evidence": evidence,
+            "numerator": numerator,
+            "posterior": posterior,
+            "posterior_rounded": _round4(posterior),
+        }
+
+    p_not_c_given_d = 1.0 - sensor.true_positive
+    p_not_c_given_not_d = 1.0 - sensor.false_positive
+    evidence = p_not_c_given_d * p_d + p_not_c_given_not_d * p_not_d
+    numerator = p_not_c_given_d * p_d
+    posterior = numerator / evidence
+    return {
+        "prior_damage": p_d,
+        "likelihood_given_damage": p_not_c_given_d,
+        "likelihood_given_no_damage": p_not_c_given_not_d,
+        "evidence": evidence,
+        "numerator": numerator,
+        "posterior": posterior,
+        "posterior_rounded": _round4(posterior),
+    }
 
 
 def probability_at_least_one_damaged(prior_each: float) -> float:
@@ -93,8 +143,32 @@ def posterior_d1_given_no_creak_multisquare(
     return (p_not_c_given_d1 * p_d1) / p_not_c
 
 
+def multisquare_part4_terms(prior_each: float, sensor: SensorModel) -> dict[str, float]:
+    """Return intermediate terms for Part 4 in the same structure as the writeup."""
+
+    p_at_least_one = probability_at_least_one_damaged(prior_each)
+    p_none = 1.0 - p_at_least_one
+
+    p_no_creak = (1.0 - sensor.true_positive) * p_at_least_one + (
+        1.0 - sensor.false_positive
+    ) * p_none
+
+    # P(D1=1, C=0) = P(D1=1) * P(C=0 | D1=1) = prior_each * (1 - TP)
+    numerator = prior_each * (1.0 - sensor.true_positive)
+    posterior = numerator / p_no_creak
+
+    return {
+        "p_at_least_one": p_at_least_one,
+        "p_none": p_none,
+        "p_no_creak": p_no_creak,
+        "numerator_d1_and_no_creak": numerator,
+        "posterior": posterior,
+        "posterior_rounded": _round4(posterior),
+    }
+
+
 def solve_problem_4_1() -> dict[str, float]:
-    """Return all requested posterior values for problem 4.1."""
+    """Backwards-compatible helper returning exact posteriors."""
 
     base_no_creak = posterior_damage_given_creak_observation(
         prior_damage=PRIOR_DAMAGE,
@@ -132,14 +206,45 @@ def solve_problem_4_1() -> dict[str, float]:
     }
 
 
-def main() -> None:
-    """Print a compact summary of numerical answers."""
+def solve_problem_4_2() -> dict[str, dict[str, float] | dict[str, dict[str, float]]]:
+    """Return all parts with intermediate terms and rounded values."""
 
-    results = solve_problem_4_1()
-    print("Problem 4.1 Bayesian Sensor Reasoning")
+    part1 = single_square_terms(PRIOR_DAMAGE, BASE_SENSOR, creaking_observed=False)
+    part2 = single_square_terms(PRIOR_DAMAGE, BASE_SENSOR, creaking_observed=True)
+    part3_no_creak = single_square_terms(
+        PRIOR_DAMAGE,
+        NEW_SENSOR,
+        creaking_observed=False,
+    )
+    part3_creak = single_square_terms(
+        PRIOR_DAMAGE,
+        NEW_SENSOR,
+        creaking_observed=True,
+    )
+    part4 = multisquare_part4_terms(PRIOR_DAMAGE, BASE_SENSOR)
+
+    return {
+        "part1": part1,
+        "part2": part2,
+        "part3": {
+            "no_creak": part3_no_creak,
+            "creak": part3_creak,
+        },
+        "part4": part4,
+    }
+
+
+def main() -> None:
+    """Print a compact summary matching the uploaded solution formatting."""
+
+    result = solve_problem_4_2()
+    print("Problem 4.2 Bayesian Sensor Reasoning")
     print("-" * 42)
-    for key, value in results.items():
-        print(f"{key}: {value:.6f}")
+    print(f"Part 1 P(D=1|C=0): {result['part1']['posterior_rounded']:.4f}")
+    print(f"Part 2 P(D=1|C=1): {result['part2']['posterior_rounded']:.4f}")
+    print(f"Part 3 no creak: {result['part3']['no_creak']['posterior_rounded']:.4f}")
+    print(f"Part 3 creak: {result['part3']['creak']['posterior_rounded']:.4f}")
+    print(f"Part 4 P(D1=1|C=0): {result['part4']['posterior_rounded']:.4f}")
 
 
 if __name__ == "__main__":
